@@ -1,0 +1,60 @@
+# configs/ssl/pretrain.yaml — Federated self-supervised pre-training config
+# Reproduces (eps=2, delta=1e-5)-RDP at ~41 h on 4xA100-40GB.
+
+defaults:
+  - _self_
+
+experiment: fedhealth_ssl_pretrain
+seed: 42
+
+federation:
+  server_address: "0.0.0.0:9091"
+  num_rounds: 1500
+  num_clients: 3
+  fraction_fit: 1.0
+  strategy: fedavg_momentum
+  server_momentum: 0.9
+
+dp:
+  enable: true
+  noise_multiplier: 1.0           # sigma
+  sample_rate: 0.01               # q  =  B / N  (Poisson)
+  adaptive_clipping: true
+  clip_init: 1.0
+  clip_quantile: 0.5              # median heuristic (Andrew et al., 2021)
+  target_epsilon: 2.0
+  target_delta: 1.0e-5
+
+encoder:
+  d_model: 256
+  n_heads: 8
+  fusion: cross_attention
+  modalities:
+    structured: { backbone: behrt,            d_in:  768, d_out: 256 }
+    notes:      { backbone: bioclinicalbert,  d_in:  768, d_out: 256 }
+    waveforms:  { backbone: tcn,              d_in:   18, d_out: 256, dilations: [1, 2, 4, 8, 16] }
+    images:     { backbone: vit_b_16,         d_in:  768, d_out: 256 }
+
+ssl:
+  contrastive:
+    objective: nt_xent
+    temperature: 0.1
+    weight: 1.0
+  reconstruction:
+    enabled: true
+    mask_ratio: 0.30
+    weight: 0.5
+
+optimizer:
+  name: adamw
+  lr: 5.0e-4
+  weight_decay: 0.01
+  schedule: cosine
+  warmup_pct: 0.05
+  batch_size: 256
+  local_epochs: 4
+
+logging:
+  output_dir: runs/ssl_pretrain
+  log_every: 10
+  checkpoint_every: 50
